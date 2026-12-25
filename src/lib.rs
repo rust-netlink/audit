@@ -10,15 +10,13 @@ mod errors;
 pub use crate::errors::*;
 
 pub use netlink_packet_audit as packet;
-use netlink_packet_core::NetlinkMessage;
 pub mod proto {
     pub use netlink_proto::{
         Connection, ConnectionHandle, NetlinkProtoError as Error,
+        NetlinkUnsolicitedStream,
     };
 }
 pub use netlink_proto::sys;
-
-use futures::channel::mpsc::UnboundedReceiver;
 
 #[allow(clippy::type_complexity)]
 #[cfg(feature = "tokio_socket")]
@@ -30,10 +28,7 @@ pub fn new_connection() -> Result<
             NetlinkAuditCodec,
         >,
         Handle,
-        UnboundedReceiver<(
-            NetlinkMessage<packet::AuditMessage>,
-            sys::SocketAddr,
-        )>,
+        proto::NetlinkUnsolicitedStream<packet::AuditMessage>,
     ),
     proto::Error,
 > {
@@ -45,10 +40,7 @@ pub fn new_connection_with_socket<S>() -> Result<
     (
         proto::Connection<packet::AuditMessage, S, NetlinkAuditCodec>,
         Handle,
-        UnboundedReceiver<(
-            NetlinkMessage<packet::AuditMessage>,
-            sys::SocketAddr,
-        )>,
+        proto::NetlinkUnsolicitedStream<packet::AuditMessage>,
     ),
     proto::Error,
 >
@@ -56,6 +48,10 @@ where
     S: sys::AsyncSocket,
 {
     let (conn, handle, messages) =
-        netlink_proto::new_connection_with_codec(libc::NETLINK_AUDIT as isize)?;
+        netlink_proto::new_connection_with_socket_and_codec::<
+            packet::AuditMessage,
+            S,
+            NetlinkAuditCodec,
+        >(libc::NETLINK_AUDIT)?;
     Ok((conn, Handle::new(handle), messages))
 }

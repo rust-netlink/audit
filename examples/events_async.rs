@@ -16,7 +16,8 @@ async fn main() -> Result<(), String> {
     handle.enable_events().await.map_err(|e| format!("{}", e))?;
 
     env_logger::init();
-    while let Some((msg, _)) = messages.next().await {
+    while let Some(item) = messages.next().await {
+        let (msg, _) = item.map_err(|e| format!("{e}"))?;
         println!("{:?}", msg);
     }
     Ok(())

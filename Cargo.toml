@@ -12,16 +12,16 @@ description = "linux audit via netlink"
 [dependencies]
 futures = "0.3.11"
 thiserror = "1"
-netlink-packet-audit = { git = "https://github.com/rust-netlink/netlink-packet-audit", branch = "main" }
-netlink-packet-core = { version = "1.0.0-rc2" }
-netlink-proto = { version = "1.0.0-rc2", default-features = false }
+netlink-packet-audit = "1.0.0-rc1"
+netlink-packet-core = { version = "1.0.0" }
+netlink-proto = { version = "1.0.0-rc4", default-features = false }
 log = "0.4.8"
 libc = "0.2"
 
 [features]
 default = ["tokio_socket"]
 tokio_socket = ["netlink-proto/tokio_socket"]
-smol_socket = ["netlink-proto/smol_socket"]
+async_io_socket = ["netlink-proto/async_io_socket"]
 
 [dev-dependencies]
 tokio = { version = "1.0.1", default-features = false, features = ["macros", "rt-multi-thread"] }
@@ -30,4 +30,4 @@ env_logger = "0.8.2"
 
 [[example]]
 name = "events_async"
-required-features = ["smol_socket"]
+required-features = ["async_io_socket"]
