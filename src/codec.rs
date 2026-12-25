@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-use std::{fmt::Debug, io};
+use std::fmt::Debug;
 
 use log::{debug, error, trace, warn};
 use netlink_packet_core::{
-    Emitable, EncodeError, NetlinkDeserializable, NetlinkMessage,
+    DecodeError, Emitable, EncodeError, NetlinkDeserializable, NetlinkMessage,
     NetlinkMessagePayload,
 };
 use netlink_proto::NetlinkMessageCodec;
@@ -29,8 +29,8 @@ pub struct NetlinkAuditCodec {
 
 impl NetlinkMessageCodec for NetlinkAuditCodec {
     fn decode<T>(
-        src: &mut [u8],
-    ) -> io::Result<Option<(NetlinkMessage<T>, usize)>>
+        src: &[u8],
+    ) -> Result<Option<(NetlinkMessage<T>, usize)>, DecodeError>
     where
         T: NetlinkDeserializable + Debug,
     {
@@ -38,7 +38,7 @@ impl NetlinkMessageCodec for NetlinkAuditCodec {
 
         let mut offset = 0;
         loop {
-            let remaining = &mut src[offset..];
+            let remaining = &src[offset..];
 
             // If there's nothing to read, return Ok(None)
             if remaining.is_empty() {
@@ -123,7 +123,7 @@ impl NetlinkMessageCodec for NetlinkAuditCodec {
     }
 
     fn encode<T>(
-        msg: NetlinkMessage<T>,
+        msg: &NetlinkMessage<T>,
         buf: &mut Vec<u8>,
     ) -> Result<(), EncodeError>
     where

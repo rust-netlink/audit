@@ -13,7 +13,9 @@ use netlink_packet_core::{
 };
 use netlink_proto::{sys::SocketAddr, ConnectionHandle, NetlinkProtoError};
 
-use crate::packet::{AuditMessage, AuditStatus, RuleMessage, StatusMessage};
+use crate::packet::{
+    AuditMessage, AuditState, AuditStatus, RuleMessage, StatusMessage,
+};
 
 // ==========================================
 // mask values
@@ -141,7 +143,7 @@ impl Handle {
     /// handle the errors in a more granular manner.
     pub async fn enable_events(&mut self) -> Result<(), Error> {
         let mut status = StatusMessage::new();
-        status.enabled = 1;
+        status.enabled = AuditState::On;
         status.pid = process::id();
         status.mask = AuditStatus::Enabled | AuditStatus::Pid;
         let mut req = NetlinkMessage::from(AuditMessage::SetStatus(status));
@@ -159,7 +161,11 @@ impl Handle {
     /// events in a single call.
     pub async fn set_enabled(&mut self, value: bool) -> Result<(), Error> {
         let mut status = StatusMessage::new();
-        status.enabled = if value { 1 } else { 0 };
+        status.enabled = if value {
+            AuditState::On
+        } else {
+            AuditState::Off
+        };
         status.mask = AuditStatus::Enabled;
         let mut req = NetlinkMessage::from(AuditMessage::SetStatus(status));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
