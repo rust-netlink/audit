@@ -1,4 +1,59 @@
 # Changelog
+## [1.0.0-rc1] - 2026-12-28
+### Breaking changes
+ - Adopt `netlink-packet-core` 1.0.0, `netlink-packet-audit` 1.0.0-rc1,
+   and `netlink-proto` 1.0.0-rc4. Check their release notes for upstream
+   1.0 API changes. (02d83ce, 6cce0c7)
+ - Move `NetlinkAuditCodec` into this crate and export it at the crate
+   root, adapting it to the 1.0 codec traits. (02d83ce, 6cce0c7)
+ - Rename the `smol_socket` feature to `async_io_socket` to match
+   `netlink-proto`. (6cce0c7)
+ - Remove the `thiserror` dependency, implement `Display` and
+   `std::error::Error` manually, and expose `NetlinkError` as the error
+   source. (e4f428a)
+ - Mark `Error` `#[non_exhaustive]`, remove `Clone`, `PartialEq`, and `Eq`,
+   add `NetlinkProtoError` and `NetlinkDumpError` variants, and expose
+   `NetlinkProtoError` through `Error::source()`. Map protocol failures
+   from handle requests to `Error::NetlinkProtoError` instead of
+   `Error::RequestFailed`. (3781536)
+ - Make all `Handle` methods take `&self`, and make `Handle::request()`
+   return a `Send` stream of error results that does not borrow the handle.
+   (6ffb0fa)
+ - Remove the public raw audit status and feature-bitmap constants in favor
+   of `AuditStatus` and `AuditFeatureBitmap` from `netlink-packet-audit`.
+   (048b2a9)
+ - Split `Handle` into rule and status handles: replace `Handle::add_rule()`,
+   `Handle::del_rule()`, and `Handle::list_rules()` with `Handle::rule()`
+   and `RuleAddRequest`, `RuleDelRequest`, and `RuleDumpRequest`; replace
+   `Handle::get_status()`, `Handle::set_status()`, `Handle::enable_events()`,
+   `Handle::set_enabled()`, and `Handle::set_pid()` with `Handle::status()`
+   and `StatusGetRequest` and `StatusSetRequest`. (2b3890b)
+ - Change `new_connection()` and `new_connection_with_socket()` to return
+   `NetlinkUnsolicitedStream<AuditMessage>` instead of the old message
+   receiver, use the requested async socket type, and expose
+   `new_connection()` whenever either socket feature is enabled. Re-export
+   upstream crates as `packet`, `packet_audit`, `packet_core`, `proto`, and
+   `sys`. (6cce0c7, 2b2bdd1)
+ - Switch the direct `futures` dependency to `futures-util`. (2b3890b)
+
+### New features
+ - Add `from_socket()` for connections backed by an existing socket.
+   (2b2bdd1)
+ - Enable extended ACK reporting (`NETLINK_EXT_ACK`) on a best-effort basis
+   in all connection constructors. (2b2bdd1)
+ - Add `Handle::notify()` and `Handle::closed()` lifecycle helpers.
+   (6ffb0fa)
+ - Add `RuleAddRequest::set_flags()` and `message_mut()` accessors on
+   request types. (2b3890b)
+ - Add `try_audit!` and `try_nl!` response macros that accept fallible
+   stream items, classify failed `Done` messages as
+   `Error::NetlinkDumpError`, and reject unexpected messages. (2b3890b)
+
+### Bug fixes
+ - Gate Tokio examples on `tokio_socket`, update CI for the
+   `async_io_socket` feature, and drop the unused `libc` dependency.
+   (2b2bdd1)
+
 ## [0.8.1] - 2026-11-04
 ### Breaking changes
  - N/A
