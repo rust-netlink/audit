@@ -23,7 +23,7 @@ async fn main() -> Result<(), String> {
     add_rules(handle).await.map_err(|e| format!("{e}"))
 }
 
-async fn add_rules(mut handle: Handle) -> Result<(), Error> {
+async fn add_rules(handle: Handle) -> Result<(), Error> {
     let mut etc_passwd_rule = RuleMessage::default();
     etc_passwd_rule.flags = RuleFlags::new(RuleFilter::Exit, false);
     etc_passwd_rule.action = RuleAction::Always;
