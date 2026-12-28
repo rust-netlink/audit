@@ -8,7 +8,7 @@ use futures::stream::StreamExt;
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
-    let (connection, mut handle, mut messages) =
+    let (connection, handle, mut messages) =
         new_connection().map_err(|e| format!("{e}"))?;
 
     tokio::spawn(connection);

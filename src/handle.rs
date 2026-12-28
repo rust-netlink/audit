@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use std::process;
+use std::{future::Future, process, sync::Arc};
 
 use futures::{
     future::{self, Either},
@@ -51,29 +51,66 @@ impl Handle {
         Handle(conn)
     }
 
-    /// Send a netlink message, and get the reponse as a stream of messages.
+    /// Send a netlink message, and get the response as a stream of messages.
     pub fn request(
-        &mut self,
+        &self,
         message: NetlinkMessage<AuditMessage>,
     ) -> Result<
-        impl Stream<Item = Result<NetlinkMessage<AuditMessage>, NetlinkProtoError>>,
+        impl Stream<Item = Result<NetlinkMessage<AuditMessage>, Error>>
+            + Send
+            // `use<>` captures no generic parameters or lifetimes, so the
+            // returned stream does not borrow `self`.
+            + use<>,
         Error,
     > {
-        self.0
+        let stream = self
+            .0
             .request(message, SocketAddr::new(0, 0))
-            .map_err(Error::NetlinkProtoError)
+            .map_err(Error::NetlinkProtoError)?;
+        Ok(stream.map(|result| result.map_err(Error::NetlinkProtoError)))
+    }
+
+    /// Resolves once the underlying connection has terminated.
+    ///
+    /// Yields `Ok(())` after a clean shutdown, or the terminal error that
+    /// stopped the connection.
+    pub fn closed(
+        &self,
+    ) -> impl Future<Output = Result<(), Arc<NetlinkProtoError>>>
+           + Send
+           // `use<>` captures no generic parameters or lifetimes, so the
+           // returned future does not borrow `self`.
+           + use<> {
+        self.0.closed()
+    }
+
+    /// Send a message without waiting for a response.
+    ///
+    /// This is fire-and-forget: the call reports only local encoding and
+    /// send failures. Any kernel reply, including `NLMSG_ERROR`, is
+    /// forwarded to the connection's unsolicited message stream instead
+    /// of being returned here. Use [`Handle::request`] when the caller needs
+    /// to observe kernel errors.
+    pub fn notify(
+        &self,
+        msg: NetlinkMessage<AuditMessage>,
+    ) -> Result<(), Error> {
+        self.0
+            .notify(msg, SocketAddr::new(0, 0))
+            .map_err(Error::NetlinkProtoError)?;
+        Ok(())
     }
 
     /// Send a netlink message that expects an acknowledgement. The returned
     /// future resolved when that ACK is received. If anything else is
     /// received, the future resolves into an error.
     async fn acked_request(
-        &mut self,
+        &self,
         message: NetlinkMessage<AuditMessage>,
     ) -> Result<(), Error> {
         let mut response = self.request(message)?;
         if let Some(message) = response.next().await {
-            let message = message.map_err(Error::NetlinkProtoError)?;
+            let message = message?;
             let (header, payload) = message.into_parts();
             // NetlinkError and AuditMessage are forwarded to the
             // handle. Ack is signaled by the stream finishing.
@@ -90,7 +127,7 @@ impl Handle {
     }
 
     /// Add the given rule
-    pub async fn add_rule(&mut self, rule: RuleMessage) -> Result<(), Error> {
+    pub async fn add_rule(&self, rule: RuleMessage) -> Result<(), Error> {
         let mut req = NetlinkMessage::from(AuditMessage::AddRule(rule));
         req.header.flags =
             NLM_F_REQUEST | NLM_F_ACK | NLM_F_EXCL | NLM_F_CREATE;
@@ -98,7 +135,7 @@ impl Handle {
     }
 
     /// Deletes a given rule
-    pub async fn del_rule(&mut self, rule: RuleMessage) -> Result<(), Error> {
+    pub async fn del_rule(&self, rule: RuleMessage) -> Result<(), Error> {
         let mut req = NetlinkMessage::from(AuditMessage::DelRule(rule));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_NONREC;
         self.acked_request(req).await
@@ -106,14 +143,14 @@ impl Handle {
 
     /// List the current rules
     pub fn list_rules(
-        &mut self,
+        &self,
     ) -> impl TryStream<Ok = RuleMessage, Error = Error> {
         let mut req = NetlinkMessage::from(AuditMessage::ListRules(None));
         req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
 
         match self.request(req) {
             Ok(response) => Either::Left(response.map(move |msg| {
-                let msg = msg.map_err(Error::NetlinkProtoError)?;
+                let msg = msg?;
                 let (header, payload) = msg.into_parts();
                 match payload {
                     NetlinkPayload::InnerMessage(AuditMessage::ListRules(
@@ -141,7 +178,7 @@ impl Handle {
     /// disable and enable events, you will want to call the
     /// `Handle::set_enabled` and `Handle::set_pid` directly, so as to
     /// handle the errors in a more granular manner.
-    pub async fn enable_events(&mut self) -> Result<(), Error> {
+    pub async fn enable_events(&self) -> Result<(), Error> {
         let mut status = StatusMessage::new();
         status.enabled = AuditState::On;
         status.pid = process::id();
@@ -159,7 +196,7 @@ impl Handle {
     ///
     /// See `Handle::enable_events` for a more convenient helper to enable
     /// events in a single call.
-    pub async fn set_enabled(&mut self, value: bool) -> Result<(), Error> {
+    pub async fn set_enabled(&self, value: bool) -> Result<(), Error> {
         let mut status = StatusMessage::new();
         status.enabled = if value {
             AuditState::On
@@ -178,7 +215,7 @@ impl Handle {
     /// - Your own pid, to receive audit events
     /// - 0, to unset the PID restriction, for example when disabling the audit
     ///   connection.
-    pub async fn set_pid(&mut self, pid: u32) -> Result<(), Error> {
+    pub async fn set_pid(&self, pid: u32) -> Result<(), Error> {
         let mut status = StatusMessage::new();
         status.pid = pid;
         status.mask = AuditStatus::Pid;
@@ -188,16 +225,12 @@ impl Handle {
     }
 
     /// Get current audit status
-    pub async fn get_status(&mut self) -> Result<StatusMessage, Error> {
+    pub async fn get_status(&self) -> Result<StatusMessage, Error> {
         let mut req = NetlinkMessage::from(AuditMessage::GetStatus(None));
         req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
         let mut request = self.request(req)?;
 
-        let response = request
-            .next()
-            .await
-            .ok_or(Error::RequestFailed)?
-            .map_err(Error::NetlinkProtoError)?;
+        let response = request.next().await.ok_or(Error::RequestFailed)??;
 
         match response.into_parts() {
             (
@@ -216,10 +249,7 @@ impl Handle {
     ///
     /// You must have properly set the mask field according to which fields
     /// must be set.
-    pub async fn set_status(
-        &mut self,
-        status: StatusMessage,
-    ) -> Result<(), Error> {
+    pub async fn set_status(&self, status: StatusMessage) -> Result<(), Error> {
         let mut req = NetlinkMessage::from(AuditMessage::SetStatus(status));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
         self.acked_request(req).await

@@ -14,7 +14,7 @@ async fn main() -> Result<(), String> {
     list_rules(handle).await.map_err(|e| format!("{e}"))
 }
 
-async fn list_rules(mut handle: Handle) -> Result<(), Error> {
+async fn list_rules(handle: Handle) -> Result<(), Error> {
     let mut rules = handle.list_rules();
     while let Some(rule) = rules.try_next().await? {
         println!("{rule:?}");
