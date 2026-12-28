@@ -119,13 +119,12 @@ mod tests {
     #[tokio::test]
     async fn connection_constructors_enable_extended_ack() {
         // Extended ACK is best effort. Skip when the running kernel does not
-        // support the socket option.
-        if <TokioSocket as AsyncSocket>::new(NETLINK_AUDIT)
-            .unwrap()
-            .socket_ref()
-            .set_ext_ack(true)
-            .is_err()
-        {
+        // expose NETLINK_AUDIT or support the socket option.
+        let socket = match <TokioSocket as AsyncSocket>::new(NETLINK_AUDIT) {
+            Ok(socket) => socket,
+            Err(_) => return,
+        };
+        if socket.socket_ref().set_ext_ack(true).is_err() {
             return;
         }
 
@@ -139,6 +138,12 @@ mod tests {
 
     #[tokio::test]
     async fn dropping_connection_closes_handle() {
+        // Skip when the running kernel does not expose NETLINK_AUDIT (for
+        // example when booted with audit=0).
+        if <TokioSocket as AsyncSocket>::new(NETLINK_AUDIT).is_err() {
+            return;
+        }
+
         let (connection, handle, _messages) = new_connection().unwrap();
         drop(connection);
         let error = handle.closed().await.unwrap_err();
