@@ -17,28 +17,6 @@ use crate::packet::{
     AuditMessage, AuditState, AuditStatus, RuleMessage, StatusMessage,
 };
 
-// ==========================================
-// mask values
-// ==========================================
-pub const AUDIT_STATUS_ENABLED: u32 = 1;
-pub const AUDIT_STATUS_FAILURE: u32 = 2;
-pub const AUDIT_STATUS_PID: u32 = 4;
-pub const AUDIT_STATUS_RATE_LIMIT: u32 = 8;
-pub const AUDIT_STATUS_BACKLOG_LIMIT: u32 = 16;
-pub const AUDIT_STATUS_BACKLOG_WAIT_TIME: u32 = 32;
-pub const AUDIT_STATUS_LOST: u32 = 64;
-pub const AUDIT_FEATURE_BITMAP_BACKLOG_LIMIT: u32 = 1;
-pub const AUDIT_FEATURE_BITMAP_BACKLOG_WAIT_TIME: u32 = 2;
-pub const AUDIT_FEATURE_BITMAP_EXECUTABLE_PATH: u32 = 4;
-pub const AUDIT_FEATURE_BITMAP_EXCLUDE_EXTEND: u32 = 8;
-pub const AUDIT_FEATURE_BITMAP_SESSIONID_FILTER: u32 = 16;
-pub const AUDIT_FEATURE_BITMAP_LOST_RESET: u32 = 32;
-pub const AUDIT_FEATURE_BITMAP_FILTER_FS: u32 = 64;
-pub const AUDIT_FEATURE_BITMAP_ALL: u32 = 127;
-pub const AUDIT_VERSION_LATEST: u32 = 127;
-pub const AUDIT_VERSION_BACKLOG_LIMIT: u32 = 1;
-pub const AUDIT_VERSION_BACKLOG_WAIT_TIME: u32 = 2;
-
 use crate::Error;
 
 /// A handle to the netlink connection, used to send and receive netlink
