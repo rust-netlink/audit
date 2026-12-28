@@ -10,7 +10,7 @@ repository = "https://github.com/rust-netlink/audit"
 description = "linux audit via netlink"
 
 [dependencies]
-futures = "0.3.11"
+futures-util = "0.3.11"
 netlink-packet-audit = "1.0.0-rc1"
 netlink-packet-core = { version = "1.0.0" }
 netlink-proto = { version = "1.0.0-rc4", default-features = false }

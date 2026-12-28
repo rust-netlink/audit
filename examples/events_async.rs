@@ -4,7 +4,7 @@
 //! events that are being received.
 
 use audit::new_connection;
-use futures::stream::StreamExt;
+use futures_util::stream::StreamExt;
 
 #[async_std::main]
 async fn main() -> Result<(), String> {
@@ -13,7 +13,12 @@ async fn main() -> Result<(), String> {
 
     async_std::task::spawn(connection);
 
-    handle.enable_events().await.map_err(|e| format!("{}", e))?;
+    handle
+        .status()
+        .enable_events()
+        .execute()
+        .await
+        .map_err(|e| format!("{}", e))?;
 
     env_logger::init();
     while let Some(item) = messages.next().await {

@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: MIT
 
-use std::{future::Future, process, sync::Arc};
+use std::{future::Future, sync::Arc};
 
-use futures::{
-    future::{self, Either},
-    stream::{Stream, StreamExt, TryStream},
-    FutureExt,
-};
-use netlink_packet_core::{
-    NetlinkMessage, NetlinkPayload, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP,
-    NLM_F_EXCL, NLM_F_NONREC, NLM_F_REQUEST,
-};
+use futures_util::stream::{Stream, StreamExt};
+use netlink_packet_core::NetlinkMessage;
 use netlink_proto::{sys::SocketAddr, ConnectionHandle, NetlinkProtoError};
 
-use crate::packet::{
-    AuditMessage, AuditState, AuditStatus, RuleMessage, StatusMessage,
-};
-
-use crate::Error;
+use crate::packet::AuditMessage;
+use crate::{Error, RuleHandle, StatusHandle};
 
 /// A handle to the netlink connection, used to send and receive netlink
-/// messsage
+/// messages.
 #[derive(Clone, Debug)]
 pub struct Handle(ConnectionHandle<AuditMessage>);
 
@@ -79,157 +69,15 @@ impl Handle {
         Ok(())
     }
 
-    /// Send a netlink message that expects an acknowledgement. The returned
-    /// future resolved when that ACK is received. If anything else is
-    /// received, the future resolves into an error.
-    async fn acked_request(
-        &self,
-        message: NetlinkMessage<AuditMessage>,
-    ) -> Result<(), Error> {
-        let mut response = self.request(message)?;
-        if let Some(message) = response.next().await {
-            let message = message?;
-            let (header, payload) = message.into_parts();
-            // NetlinkError and AuditMessage are forwarded to the
-            // handle. Ack is signaled by the stream finishing.
-            if let NetlinkPayload::Error(err_msg) = payload {
-                Err(Error::NetlinkError(err_msg))
-            } else {
-                Err(Error::UnexpectedMessage(NetlinkMessage::new(
-                    header, payload,
-                )))
-            }
-        } else {
-            Ok(())
-        }
+    /// Create a new handle, specifically for audit rule requests (equivalent
+    /// to `auditctl` rule commands).
+    pub fn rule(&self) -> RuleHandle {
+        RuleHandle::new(self.clone())
     }
 
-    /// Add the given rule
-    pub async fn add_rule(&self, rule: RuleMessage) -> Result<(), Error> {
-        let mut req = NetlinkMessage::from(AuditMessage::AddRule(rule));
-        req.header.flags =
-            NLM_F_REQUEST | NLM_F_ACK | NLM_F_EXCL | NLM_F_CREATE;
-        self.acked_request(req).await
-    }
-
-    /// Deletes a given rule
-    pub async fn del_rule(&self, rule: RuleMessage) -> Result<(), Error> {
-        let mut req = NetlinkMessage::from(AuditMessage::DelRule(rule));
-        req.header.flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_NONREC;
-        self.acked_request(req).await
-    }
-
-    /// List the current rules
-    pub fn list_rules(
-        &self,
-    ) -> impl TryStream<Ok = RuleMessage, Error = Error> {
-        let mut req = NetlinkMessage::from(AuditMessage::ListRules(None));
-        req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
-
-        match self.request(req) {
-            Ok(response) => Either::Left(response.map(move |msg| {
-                let msg = msg?;
-                let (header, payload) = msg.into_parts();
-                match payload {
-                    NetlinkPayload::InnerMessage(AuditMessage::ListRules(
-                        Some(rule_msg),
-                    )) => Ok(rule_msg),
-                    NetlinkPayload::Error(err_msg) => {
-                        Err(Error::NetlinkError(err_msg))
-                    }
-                    _ => Err(Error::UnexpectedMessage(NetlinkMessage::new(
-                        header, payload,
-                    ))),
-                }
-            })),
-            Err(e) => Either::Right(
-                future::err::<RuleMessage, Error>(e).into_stream(),
-            ),
-        }
-    }
-
-    /// Enable receiving events in this process.
-    ///
-    /// This function enable events and set the PID in a single message.
-    ///
-    /// This works well if done once in the process life. If however you need to
-    /// disable and enable events, you will want to call the
-    /// `Handle::set_enabled` and `Handle::set_pid` directly, so as to
-    /// handle the errors in a more granular manner.
-    pub async fn enable_events(&self) -> Result<(), Error> {
-        let mut status = StatusMessage::new();
-        status.enabled = AuditState::On;
-        status.pid = process::id();
-        status.mask = AuditStatus::Enabled | AuditStatus::Pid;
-        let mut req = NetlinkMessage::from(AuditMessage::SetStatus(status));
-        req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
-        self.acked_request(req).await
-    }
-
-    /// Set whether to enable the audit daemon or not.
-    ///
-    /// When enabling the audit daemon with this function, you should ensure
-    /// that you set the PID of the current process already with a call to
-    /// `Handle::set_pid`.
-    ///
-    /// See `Handle::enable_events` for a more convenient helper to enable
-    /// events in a single call.
-    pub async fn set_enabled(&self, value: bool) -> Result<(), Error> {
-        let mut status = StatusMessage::new();
-        status.enabled = if value {
-            AuditState::On
-        } else {
-            AuditState::Off
-        };
-        status.mask = AuditStatus::Enabled;
-        let mut req = NetlinkMessage::from(AuditMessage::SetStatus(status));
-        req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
-        self.acked_request(req).await
-    }
-
-    /// Set the PID to which audit messages should be addressed.
-    ///
-    /// You probably want to use either:
-    /// - Your own pid, to receive audit events
-    /// - 0, to unset the PID restriction, for example when disabling the audit
-    ///   connection.
-    pub async fn set_pid(&self, pid: u32) -> Result<(), Error> {
-        let mut status = StatusMessage::new();
-        status.pid = pid;
-        status.mask = AuditStatus::Pid;
-        let mut req = NetlinkMessage::from(AuditMessage::SetStatus(status));
-        req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
-        self.acked_request(req).await
-    }
-
-    /// Get current audit status
-    pub async fn get_status(&self) -> Result<StatusMessage, Error> {
-        let mut req = NetlinkMessage::from(AuditMessage::GetStatus(None));
-        req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
-        let mut request = self.request(req)?;
-
-        let response = request.next().await.ok_or(Error::RequestFailed)??;
-
-        match response.into_parts() {
-            (
-                _,
-                NetlinkPayload::InnerMessage(AuditMessage::GetStatus(Some(
-                    status,
-                ))),
-            ) => Ok(status),
-            (header, payload) => Err(Error::UnexpectedMessage(
-                NetlinkMessage::new(header, payload),
-            )),
-        }
-    }
-
-    /// Set the audit status
-    ///
-    /// You must have properly set the mask field according to which fields
-    /// must be set.
-    pub async fn set_status(&self, status: StatusMessage) -> Result<(), Error> {
-        let mut req = NetlinkMessage::from(AuditMessage::SetStatus(status));
-        req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
-        self.acked_request(req).await
+    /// Create a new handle, specifically for audit status requests
+    /// (equivalent to `auditctl -s` and `auditctl -e`).
+    pub fn status(&self) -> StatusHandle {
+        StatusHandle::new(self.clone())
     }
 }

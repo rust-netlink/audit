@@ -4,7 +4,7 @@
 //! retrieve the list of rules. We receive a stream of rule messages that we
 //! just prints to the terminal.
 use audit::{new_connection, Error, Handle};
-use futures::stream::TryStreamExt;
+use futures_util::stream::TryStreamExt;
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
@@ -15,7 +15,7 @@ async fn main() -> Result<(), String> {
 }
 
 async fn list_rules(handle: Handle) -> Result<(), Error> {
-    let mut rules = handle.list_rules();
+    let mut rules = handle.rule().dump().execute();
     while let Some(rule) = rules.try_next().await? {
         println!("{rule:?}");
     }

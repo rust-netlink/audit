@@ -47,7 +47,7 @@ async fn add_rules(handle: Handle) -> Result<(), Error> {
         ),
     ];
     etc_passwd_rule.syscalls = RuleSyscalls::new_maxed();
-    handle.add_rule(etc_passwd_rule).await?;
+    handle.rule().add(etc_passwd_rule).execute().await?;
 
     let mut syscalls = RuleSyscalls::new_zeroed();
     syscalls.set(135);
@@ -66,6 +66,10 @@ async fn add_rules(handle: Handle) -> Result<(), Error> {
     ];
     personality_syscall_rule.syscalls = syscalls;
 
-    handle.add_rule(personality_syscall_rule).await?;
+    handle
+        .rule()
+        .add(personality_syscall_rule)
+        .execute()
+        .await?;
     Ok(())
 }
