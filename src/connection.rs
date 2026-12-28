@@ -109,3 +109,42 @@ where
         log::debug!("failed to enable NETLINK_EXT_ACK: {err}");
     }
 }
+
+#[cfg(all(test, feature = "tokio_socket", target_os = "linux"))]
+mod tests {
+    use netlink_proto::sys::{AsyncSocket, TokioSocket};
+
+    use super::{from_socket, new_connection, NETLINK_AUDIT};
+
+    #[tokio::test]
+    async fn connection_constructors_enable_extended_ack() {
+        // Extended ACK is best effort. Skip when the running kernel does not
+        // support the socket option.
+        if <TokioSocket as AsyncSocket>::new(NETLINK_AUDIT)
+            .unwrap()
+            .socket_ref()
+            .set_ext_ack(true)
+            .is_err()
+        {
+            return;
+        }
+
+        let (connection, _handle, _) = new_connection().unwrap();
+        assert!(connection.get_ext_ack().unwrap());
+
+        let socket = <TokioSocket as AsyncSocket>::new(NETLINK_AUDIT).unwrap();
+        let (connection, _handle, _) = from_socket(socket);
+        assert!(connection.get_ext_ack().unwrap());
+    }
+
+    #[tokio::test]
+    async fn dropping_connection_closes_handle() {
+        let (connection, handle, _messages) = new_connection().unwrap();
+        drop(connection);
+        let error = handle.closed().await.unwrap_err();
+        assert!(matches!(
+            error.as_ref(),
+            netlink_proto::NetlinkProtoError::ConnectionClosed
+        ));
+    }
+}
