@@ -61,7 +61,7 @@ impl Handle {
     > {
         self.0
             .request(message, SocketAddr::new(0, 0))
-            .map_err(|_| Error::RequestFailed)
+            .map_err(Error::NetlinkProtoError)
     }
 
     /// Send a netlink message that expects an acknowledgement. The returned
@@ -73,7 +73,7 @@ impl Handle {
     ) -> Result<(), Error> {
         let mut response = self.request(message)?;
         if let Some(message) = response.next().await {
-            let message = message.map_err(|_| Error::RequestFailed)?;
+            let message = message.map_err(Error::NetlinkProtoError)?;
             let (header, payload) = message.into_parts();
             // NetlinkError and AuditMessage are forwarded to the
             // handle. Ack is signaled by the stream finishing.
@@ -113,7 +113,7 @@ impl Handle {
 
         match self.request(req) {
             Ok(response) => Either::Left(response.map(move |msg| {
-                let msg = msg.map_err(|_| Error::RequestFailed)?;
+                let msg = msg.map_err(Error::NetlinkProtoError)?;
                 let (header, payload) = msg.into_parts();
                 match payload {
                     NetlinkPayload::InnerMessage(AuditMessage::ListRules(
@@ -197,7 +197,7 @@ impl Handle {
             .next()
             .await
             .ok_or(Error::RequestFailed)?
-            .map_err(|_| Error::RequestFailed)?;
+            .map_err(Error::NetlinkProtoError)?;
 
         match response.into_parts() {
             (
