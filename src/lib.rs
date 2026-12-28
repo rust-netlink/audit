@@ -16,11 +16,18 @@ mod connection;
 pub use crate::connection::new_connection;
 pub use crate::connection::{from_socket, new_connection_with_socket};
 
-mod handle;
-pub use crate::handle::*;
-
 mod errors;
-pub use crate::errors::*;
+mod handle;
+mod macros;
+mod rule;
+mod status;
+
+pub use crate::{
+    errors::Error,
+    handle::Handle,
+    rule::{RuleAddRequest, RuleDelRequest, RuleDumpRequest, RuleHandle},
+    status::{StatusGetRequest, StatusHandle, StatusSetRequest},
+};
 
 pub use netlink_packet_audit as packet;
 pub use netlink_packet_audit as packet_audit;
