@@ -31,4 +31,4 @@ jobs:
         run: cargo clippy
 
       - name: clippy-smol-socket
-        run: cargo clippy --no-default-features --features smol_socket
+        run: cargo clippy --no-default-features --features async_io_socket

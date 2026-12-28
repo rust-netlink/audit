@@ -15,7 +15,6 @@ netlink-packet-audit = "1.0.0-rc1"
 netlink-packet-core = { version = "1.0.0" }
 netlink-proto = { version = "1.0.0-rc4", default-features = false }
 log = "0.4.8"
-libc = "0.2"
 
 [features]
 default = ["tokio_socket"]
@@ -26,6 +25,18 @@ async_io_socket = ["netlink-proto/async_io_socket"]
 tokio = { version = "1.0.1", default-features = false, features = ["macros", "rt-multi-thread"] }
 async-std = { version = "1.9.0", features = ["attributes"] }
 env_logger = "0.8.2"
+
+[[example]]
+name = "add_rules"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "dump_audit_rules"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "events"
+required-features = ["tokio_socket"]
 
 [[example]]
 name = "events_async"
