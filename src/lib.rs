@@ -1,7 +1,20 @@
 // SPDX-License-Identifier: MIT
 
+//! This crate provides higher level abstractions for the netlink audit
+//! protocol.
+//!
+//! # Upstream crate re-exports
+//!
+//! The [`packet`], [`packet_core`], [`proto`] and [`sys`] modules re-export
+//! the upstream crates whose types are part of this crate's public API.
+
 mod codec;
 pub use crate::codec::NetlinkAuditCodec;
+
+mod connection;
+#[cfg(any(feature = "tokio_socket", feature = "async_io_socket"))]
+pub use crate::connection::new_connection;
+pub use crate::connection::{from_socket, new_connection_with_socket};
 
 mod handle;
 pub use crate::handle::*;
@@ -10,48 +23,7 @@ mod errors;
 pub use crate::errors::*;
 
 pub use netlink_packet_audit as packet;
-pub mod proto {
-    pub use netlink_proto::{
-        Connection, ConnectionHandle, NetlinkProtoError as Error,
-        NetlinkUnsolicitedStream,
-    };
-}
+pub use netlink_packet_audit as packet_audit;
+pub use netlink_packet_core as packet_core;
+pub use netlink_proto as proto;
 pub use netlink_proto::sys;
-
-#[allow(clippy::type_complexity)]
-#[cfg(feature = "tokio_socket")]
-pub fn new_connection() -> Result<
-    (
-        proto::Connection<
-            packet::AuditMessage,
-            sys::TokioSocket,
-            NetlinkAuditCodec,
-        >,
-        Handle,
-        proto::NetlinkUnsolicitedStream<packet::AuditMessage>,
-    ),
-    proto::Error,
-> {
-    new_connection_with_socket()
-}
-
-#[allow(clippy::type_complexity)]
-pub fn new_connection_with_socket<S>() -> Result<
-    (
-        proto::Connection<packet::AuditMessage, S, NetlinkAuditCodec>,
-        Handle,
-        proto::NetlinkUnsolicitedStream<packet::AuditMessage>,
-    ),
-    proto::Error,
->
-where
-    S: sys::AsyncSocket,
-{
-    let (conn, handle, messages) =
-        netlink_proto::new_connection_with_socket_and_codec::<
-            packet::AuditMessage,
-            S,
-            NetlinkAuditCodec,
-        >(libc::NETLINK_AUDIT)?;
-    Ok((conn, Handle::new(handle), messages))
-}
